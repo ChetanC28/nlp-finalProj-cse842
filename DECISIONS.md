@@ -51,30 +51,51 @@ Why: XL-LEXEME marks the word at `start:end`, so a wrong pointer gives a wrong v
 - Saved to `splits/word_split.csv` and committed, so everyone uses the same split.
 - **train**: pick settings (cutoff, smoothing). **dev**: compare ideas (e.g. extra cleaning). **test**: final number only.
 
-## Subtask 1 baseline (`src/subtask1.py`)
+## Subtask 1 (`src/subtask1.py`)
 
-Unsupervised sense induction (1a) and diachronic sense dynamics tracking (1b).
+### Data and evaluation
 
-- **Subtask 1a (Diachronic Sense Assignment)**: Agglomerative Hierarchical Clustering (AHC) with average linkage and cosine distance (threshold = 0.35). Evaluated using Macro BCubed F1 against gold senses.
-- **Subtask 1b (Sense Dynamics)**: Step-by-step Jensen-Shannon Divergence (JSD) across consecutive time periods. Evaluated using Spearman's rank correlation ($\rho$) against gold semantic change rankings.
+Keep the committed word-level split (1,874 train, 234 dev, 235 test). The training partition assigns 1,500 words to embedding fine-tuning and 374 to holdout tuning. Both cached embedding variants contain the same 649,060 aligned occurrences. The earlier reconciliation found lowercase `jock` in the train split but absent from the cache, and uppercase `Jock` in the cache without a split assignment. We do not merge these names or reassign words. All 374 holdout, 234 dev and 235 test words are available. Cleaning runs differed by five sentences (649,060 vs. 649,065); these experiments use only the aligned 649,060-occurrence caches.
 
-**Results (full dataset, 234 dev words, real XL-LEXEME vectors):**
+For 1a, average-linkage agglomerative clustering with cosine distance induces senses across all periods. Macro BCubed F1 averages per-word F1. For 1b, normalize counts of predicted senses within each period, optionally Gaussian-smooth the distributions over observed periods, then compute base-2 Jensen–Shannon distance for each observed calendar-adjacent transition. Pool the keyed (word, start period, end period) entries for Spearman correlation with distances from generated sense labels. Skip missing transitions without bridging gaps or imputing zero. This is a local synthetic-label proxy; exact official scorer compatibility is unverified. Unlike our earlier sum-of-JSD-per-word metric, it preserves individual transitions.
 
-| Track | Metric | Score | Details |
-|---|---|---|---|
-| **Subtask 1a** | Macro BCubed F1 | **0.627** | Unsupervised sense clustering across all periods |
-| **Subtask 1b** | Spearman $\rho$ | **0.400** | Rank correlation of temporal JSD change scores |
+### Model selection
 
-**Decisions & Edge Cases Handled:**
-- **Missing Periods**: 35 dev words (e.g. *boast*, *downsize*) do not appear in all 10 periods. Sense distributions and consecutive JSD are computed strictly over observed periods (`total_in_period > 0`) to prevent zero-division / NaN values. Words appearing in $\le 1$ period are assigned 0.0 change.
-- **Plot Generation**: Automatically outputs two evaluation figures to `plots/`:
-  - `subtask1a_bcubed_distribution.png`: Histogram showing the distribution of BCubed F1 scores across dev words with the macro mean line.
-  - `subtask1b_change_correlation.png`: Scatter plot of `true_changes` vs. `predicted_changes` with Spearman $\rho$.
-- **Notable Observations**: Highly dynamic polysemous words (e.g. *ruck*, *hood*) with multiple evolving senses accumulated the highest change in both gold annotations and predicted clusters.
+Both pretrained and contrastively fine-tuned XL-LEXEME embeddings were evaluated on the same 374 holdout words. Fine-tuning uses sense labels from the fine-tuning partition, while clustering and trajectory prediction on evaluation words do not use gold labels. Global threshold sweeps, per-word cosine silhouette selection, nearest-neighbor density-based thresholds, temporal reassignment, confidence-gated reassignment and trajectory-only Gaussian smoothing were compared. Hyperparameters were selected on holdout, then evaluated on dev. The gold-prior oracle was a dev diagnostic only, not eligible for selection. Settings were frozen before the test run.
 
-**Ideas to explore beyond baseline**:
-- **Temporal-aware clustering**: Incorporate publication periods as a prior or constraint so senses evolve chronologically rather than pooling all years together.
-- **Dynamic thresholds**: Instead of a fixed 0.35 threshold for all words, calibrate thresholds per word using silhouette analysis or density estimation.
+| Embeddings | 1a threshold | 1b threshold | 1b Gaussian sigma |
+|---|---:|---:|---:|
+| Pretrained | 0.40 | 0.35 | 0.5 |
+| Fine-tuned | 0.30 | 0.30 | 0.5 |
+
+The final fine-tuned model uses the same clusters for both subtasks; Gaussian smoothing changes distributions, not assignments. The final module loads the frozen settings and does not tune. The research scripts and detailed outputs are archived outside the repository.
+
+### Results
+
+| Embeddings / method | Dev 1a F1 | Test 1a F1 | Dev 1b rho | Test 1b rho |
+|---|---:|---:|---:|---:|
+| Original pretrained (0.35) | 0.6271 | 0.6238 | 0.3422 | 0.3544 |
+| Tuned pretrained static (task-specific thresholds) | 0.6329 | 0.6363 | 0.3422 | 0.3544 |
+| Selected pretrained (trajectory smoothing for 1b) | 0.6329 | 0.6363 | 0.3484 | 0.3665 |
+| Tuned fine-tuned static (0.30) | 0.6767 | 0.6691 | 0.3633 | 0.3735 |
+| Selected fine-tuned (trajectory smoothing for 1b) | 0.6767 | 0.6691 | 0.3691 | 0.3809 |
+
+Dev: 234 words, 1,992 transitions. Test: 235 words, 2,030 transitions. Final settings are not changed based on test. The saved results are from the frozen clean runner before a style refactor and a fix for empty transition sets; the archived manifests retain that original implementation hash.
+
+Paired word-block bootstrap (1,000 resamples, percentile 95% intervals) supports a test 1a gain for the selected fine-tuned model versus the tuned pretrained control (+0.03278, CI [0.02371, 0.04175]). For 1b, smoothing improves the pretrained test score (+0.01212, CI [0.00168, 0.02410]); the corresponding fine-tuned gain is +0.00744 (CI [-0.00691, 0.02168]). The selected fine-tuned 1b model versus the original pretrained baseline gains +0.02659 (CI [-0.02599, 0.08023]). These intervals are individual comparisons, not multiplicity-adjusted.
+
+### Ablations and limitations
+
+- Global thresholds beat both adaptive alternatives on dev. Fine-tuned global, silhouette and density 1a F1 scores are 0.6767, 0.6668 and 0.6369. Density selected for 1b produced 84.9 clusters per word on average and 0.2833 BCubed F1; its small cutoff fragments senses. Silhouette selection does not necessarily preserve temporal sense distributions.
+- Reassignment can harm already useful clusters. Fine-tuned reassignment selected for 1b reduces transition rho by 0.02996 relative to its matched static control (dev CI [-0.04956, -0.01095]). The diagnostic gold-derived prior at strength 0.2 improves fine-tuned rho versus the corresponding predicted-prior run (0.3745 vs. 0.3151), but still reduces BCubed versus static (0.6658 vs. 0.6767). The oracle is not a deployable method.
+- Light Gaussian smoothing (sigma 0.5) is selected for both embedding variants. Stronger smoothing can flatten real changes; even light smoothing can introduce nonzero changes when the gold transition is stable.
+- Fine-tuning provides the clearest 1a improvement. Smoothing gains are small; the selected fine-tuned 1b improvement is not statistically conclusive. Generated sense annotations, missing periods, the cleaning discrepancy and lack of official scorer verification limit generalization.
+
+### Reproduction
+
+See the final runner settings in `models/subtask1.json` and `models/subtask1_ft.json`. `python -m src.subtask1 --both --data-dir .. --ft-data-dir ..` evaluates dev; `--final-test` reproduces the already completed frozen test evaluation. Use a fresh output directory. The module verifies exact cache/split hashes. The research runner (`subtask1_all_experiments.py`), bootstrap utility (`subtask1_finish.py`), manifests and detailed results are retained in local archives rather than in the repository. Do not retune based on test scores.
+
+**Earlier baseline:** The October experiments used a sum of divergences per word (dev rho 0.4000 at threshold 0.35 and 0.4063 at 0.45). These are historical diagnostics, not comparable to the transition-level results above.
 
 ## Subtask 2 (`src/subtask2.py`)
 

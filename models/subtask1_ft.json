@@ -1,0 +1,54 @@
+{
+  "embeddings": "fine_tuned",
+  "threshold_1a": 0.3,
+  "threshold_1b": 0.3,
+  "sigma": 0.5,
+  "metric": "Local synthetic-label proxy: pooled Spearman of base-2 Jensen-Shannon distance on observed calendar-adjacent (word,start,end) transitions. No gap bridging, no zero imputation; not verified against official scorer.",
+  "selection_words": 374,
+  "selection_source": "subtask1_all_experiments.py, reviewed both-embedding run",
+  "review_runner_sha256": "f8629f7e1f071b332cfbd1ef95d326c34991c723764b69c932e9a79f020327ea",
+  "input_fingerprints": {
+    "word_split": {
+      "bytes": 32561,
+      "sha256": "5a75b2799da0cfe1aa50d2b22c0c95a9d212d7761800201737b607f3318009fb"
+    },
+    "finetune_split": {
+      "bytes": 31794,
+      "sha256": "b4bc67f915695f935aeb5e4ede89685cf57874b94a9af26abb3ba28c71ce4276"
+    },
+    "vectors": {
+      "bytes": 1329275008,
+      "sha256": "3344dd565958dcc30195eb27ab340b1fd1563259875d98c29f9ec85f6541655c"
+    },
+    "metadata": {
+      "bytes": 39242280,
+      "sha256": "26c7e223af294c1867f9f7a59c95bf0e52e4ab8182edfdcd2d85dadd4774c6b4"
+    }
+  },
+  "expected_dev": {
+    "baseline_035": {
+      "bcubed_f1": 0.6663744225888012,
+      "rho_transition": 0.3313068982689058,
+      "words": 234,
+      "word_period_pairs": 1992
+    },
+    "selected_1a": {
+      "bcubed_f1": 0.6766505546881088,
+      "rho_transition": 0.3633392885794033,
+      "words": 234,
+      "word_period_pairs": 1992
+    },
+    "static_1b": {
+      "bcubed_f1": 0.6766505546881088,
+      "rho_transition": 0.3633392885794033,
+      "words": 234,
+      "word_period_pairs": 1992
+    },
+    "selected_1b": {
+      "bcubed_f1": 0.6766505546881088,
+      "rho_transition": 0.3690607572850586,
+      "words": 234,
+      "word_period_pairs": 1992
+    }
+  }
+}
