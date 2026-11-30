@@ -55,13 +55,13 @@ Why: XL-LEXEME marks the word at `start:end`, so a wrong pointer gives a wrong v
 
 ### Data and evaluation
 
-Keep the committed word-level split (1,874 train, 234 dev, 235 test). The training partition assigns 1,500 words to embedding fine-tuning and 374 to holdout tuning. Both cached embedding variants contain the same 649,060 aligned occurrences. The earlier reconciliation found lowercase `jock` in the train split but absent from the cache, and uppercase `Jock` in the cache without a split assignment. We do not merge these names or reassign words. All 374 holdout, 234 dev and 235 test words are available. Cleaning runs differed by five sentences (649,060 vs. 649,065); these experiments use only the aligned 649,060-occurrence caches.
+Keep the committed word-level split (1,874 train, 234 dev, 235 test). The committed training partition assigns 1,500 words to embedding fine-tuning and 374 to holdout tuning (counts before cache reconciliation). Both cached embedding variants contain the same 649,060 aligned occurrences. The earlier reconciliation found lowercase `jock` in the train split but absent from the cache, and uppercase `Jock` in the cache without a split assignment. We do not merge these names or reassign words. All 374 holdout, 234 dev and 235 test words are available. Cleaning runs differed by five sentences (649,060 vs. 649,065); these experiments use only the aligned 649,060-occurrence caches.
 
 For 1a, average-linkage agglomerative clustering with cosine distance induces senses across all periods. Macro BCubed F1 averages per-word F1. For 1b, normalize counts of predicted senses within each period, optionally Gaussian-smooth the distributions over observed periods, then compute base-2 Jensen–Shannon distance for each observed calendar-adjacent transition. Pool the keyed (word, start period, end period) entries for Spearman correlation with distances from generated sense labels. Skip missing transitions without bridging gaps or imputing zero. This is a local synthetic-label proxy; exact official scorer compatibility is unverified. Unlike our earlier sum-of-JSD-per-word metric, it preserves individual transitions.
 
 ### Model selection
 
-Both pretrained and contrastively fine-tuned XL-LEXEME embeddings were evaluated on the same 374 holdout words. Fine-tuning uses sense labels from the fine-tuning partition, while clustering and trajectory prediction on evaluation words do not use gold labels. Global threshold sweeps, per-word cosine silhouette selection, nearest-neighbor density-based thresholds, temporal reassignment, confidence-gated reassignment and trajectory-only Gaussian smoothing were compared. Hyperparameters were selected on holdout, then evaluated on dev. The gold-prior oracle was a dev diagnostic only, not eligible for selection. Settings were frozen before the test run.
+We reuse the pretrained and contrastively fine-tuned XL-LEXEME vectors from the shared embedding pipeline (`src/embed.py`); Subtask 1 does not train a separate encoder. Both embedding variants use the same 374 holdout words for parameter selection. Fine-tuning uses sense labels from the fine-tuning partition, while clustering and trajectory prediction on evaluation words do not use gold labels. Global threshold sweeps, per-word cosine silhouette selection, nearest-neighbor density-based thresholds, temporal reassignment, confidence-gated reassignment and trajectory-only Gaussian smoothing were compared. Hyperparameters were selected on holdout, then evaluated on dev. The gold-prior oracle was a dev diagnostic only, not eligible for selection. Settings were frozen before the test run.
 
 | Embeddings | 1a threshold | 1b threshold | 1b Gaussian sigma |
 |---|---:|---:|---:|
@@ -72,13 +72,16 @@ The final fine-tuned model uses the same clusters for both subtasks; Gaussian sm
 
 ### Results
 
-| Embeddings / method | Dev 1a F1 | Test 1a F1 | Dev 1b rho | Test 1b rho |
-|---|---:|---:|---:|---:|
-| Original pretrained (0.35) | 0.6271 | 0.6238 | 0.3422 | 0.3544 |
-| Tuned pretrained static (task-specific thresholds) | 0.6329 | 0.6363 | 0.3422 | 0.3544 |
-| Selected pretrained (trajectory smoothing for 1b) | 0.6329 | 0.6363 | 0.3484 | 0.3665 |
-| Tuned fine-tuned static (0.30) | 0.6767 | 0.6691 | 0.3633 | 0.3735 |
-| Selected fine-tuned (trajectory smoothing for 1b) | 0.6767 | 0.6691 | 0.3691 | 0.3809 |
+| Embeddings | Method | Threshold | Sigma | Dev BCubed F1 | Test BCubed F1 | Dev rho | Test rho |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Pretrained | Original baseline / static 1b | 0.35 | 0 | 0.6271 | 0.6238 | 0.3422 | 0.3544 |
+| Pretrained | Selected 1a | 0.40 | 0 | 0.6329 | 0.6363 | 0.3389 | 0.3702 |
+| Pretrained | Selected 1b | 0.35 | 0.5 | 0.6271 | 0.6238 | 0.3484 | 0.3665 |
+| Fine-tuned | Original threshold | 0.35 | 0 | 0.6664 | 0.6623 | 0.3313 | 0.3162 |
+| Fine-tuned | Selected 1a / static 1b | 0.30 | 0 | **0.6767** | **0.6691** | 0.3633 | 0.3735 |
+| Fine-tuned | Selected 1b | 0.30 | 0.5 | 0.6767 | 0.6691 | **0.3691** | **0.3809** |
+
+The pretrained 1a and 1b thresholds were selected separately on holdout. The test rho of 0.3702 at threshold 0.40 is a control, not a reason to change the frozen 1b selection. Smoothing leaves cluster assignments and BCubed scores unchanged.
 
 Dev: 234 words, 1,992 transitions. Test: 235 words, 2,030 transitions. Final settings are not changed based on test. The saved results are from the frozen clean runner before a style refactor and a fix for empty transition sets; the archived manifests retain that original implementation hash.
 
@@ -89,7 +92,7 @@ Paired word-block bootstrap (1,000 resamples, percentile 95% intervals) supports
 - Global thresholds beat both adaptive alternatives on dev. Fine-tuned global, silhouette and density 1a F1 scores are 0.6767, 0.6668 and 0.6369. Density selected for 1b produced 84.9 clusters per word on average and 0.2833 BCubed F1; its small cutoff fragments senses. Silhouette selection does not necessarily preserve temporal sense distributions.
 - Reassignment can harm already useful clusters. Fine-tuned reassignment selected for 1b reduces transition rho by 0.02996 relative to its matched static control (dev CI [-0.04956, -0.01095]). The diagnostic gold-derived prior at strength 0.2 improves fine-tuned rho versus the corresponding predicted-prior run (0.3745 vs. 0.3151), but still reduces BCubed versus static (0.6658 vs. 0.6767). The oracle is not a deployable method.
 - Light Gaussian smoothing (sigma 0.5) is selected for both embedding variants. Stronger smoothing can flatten real changes; even light smoothing can introduce nonzero changes when the gold transition is stable.
-- Fine-tuning provides the clearest 1a improvement. Smoothing gains are small; the selected fine-tuned 1b improvement is not statistically conclusive. Generated sense annotations, missing periods, the cleaning discrepancy and lack of official scorer verification limit generalization.
+- Fine-tuning provides the clearest 1a improvement: compared with tuned pretrained embeddings, test precision rises from 0.5785 to 0.6261, while recall stays nearly unchanged (0.7792 vs. 0.7792). This comparison includes separately selected thresholds. Smoothing gains are small; the selected fine-tuned 1b improvement is not statistically conclusive. Generated sense annotations, missing periods, the cleaning discrepancy and lack of official scorer verification limit generalization.
 
 ### Reproduction
 
