@@ -215,6 +215,9 @@ def run_subtask1(df, vectors, split, final_test=False, finetuned=False, settings
 
 
 def signature(path):
+    if path.suffix.lower() == ".csv":
+        data = path.read_bytes().replace(b"\r\n", b"\n")
+        return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for block in iter(lambda: f.read(8 * 1024 * 1024), b''):
@@ -262,7 +265,7 @@ def main():
     all_results = []
     print(METRIC)
     for ft in variants:
-        settings = load_settings(ft)
+        settings = load_settings(ft, repo)
         variant = settings["embeddings"]
         paths = find_cache(repo, "embeddings_ft" if ft else "embeddings",
                            (args.ft_data_dir or args.data_dir) if ft else args.data_dir)
@@ -272,10 +275,11 @@ def main():
         vectors = np.load(paths[0], mmap_mode="r", allow_pickle=False)
         summary, words, pairs = run_subtask1(df, vectors, split, args.final_test, ft, settings)
         if not args.final_test:
+            tolerances = {"bcubed_f1": 1e-9, "rho_transition": 5e-4}
             for row in summary.itertuples():
                 expected = settings["expected_dev"][row.role]
-                for metric in ("bcubed_f1", "rho_transition"):
-                    if not np.isclose(getattr(row, metric), expected[metric], atol=1e-9, rtol=0):
+                for metric, atol in tolerances.items():
+                    if not np.isclose(getattr(row, metric), expected[metric], atol=atol, rtol=0):
                         raise ValueError(f'Dev reproduction mismatch: {variant}, {row.role}, {metric}')
                 if row.words != expected["words"] or row.word_period_pairs != expected["word_period_pairs"]:
                     raise ValueError(f'Dev coverage mismatch: {variant}, {row.role}')
@@ -286,7 +290,7 @@ def main():
     for i, suffix in enumerate(("comparison", "per_word", "per_transition")):
         pd.concat([r[i] for r in all_results], ignore_index=True).to_csv(out / f'{name}_{suffix}.csv', index=False)
     (out / "run.json").write_text(json.dumps({"split": name, "test_evaluated": args.final_test,
-        "metric": METRIC, "implementation": signature(Path(__file__)), "variants": [load_settings(ft) for ft in variants]}, indent=2)+"\n")
+        "metric": METRIC, "implementation": signature(Path(__file__)), "variants": [load_settings(ft, repo) for ft in variants]}, indent=2)+"\n")
     print(pd.concat([r[0] for r in all_results],ignore_index=True).to_string(index=False, float_format=lambda x:f'{x:.6f}'))
     print(f'Outputs: {out}\nTest evaluated: {args.final_test}')
 

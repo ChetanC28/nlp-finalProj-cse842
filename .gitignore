@@ -13,3 +13,5 @@ cache/
 /embeddings.npy
 /embeddings_sentences.parquet
 /sentences.parquet
+
+*.safetensors
