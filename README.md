@@ -19,16 +19,10 @@ source .venv/bin/activate   # run this in every new terminal
 
 ## Subtask 1
 
-Use the embedding caches from `src/embed.py`. Settings are saved in `models/subtask1.json`
-and `models/subtask1_ft.json`. From the repo root:
-
 ```bash
-python -m src.subtask1                # pretrained, dev
-python -m src.subtask1 --finetuned    # fine-tuned, dev
-python -m src.subtask1 --both         # compare both
+python -m src.subtask1
+python -m src.subtask1 --finetuned
 ```
 
-If the caches are elsewhere, use `--data-dir` and `--ft-data-dir`.
-Use a fresh `--output-dir` to save predictions and summaries outside the repository.
-`--final-test` reproduces the frozen held-out evaluation without tuning.
-See `DECISIONS.md` for the method, scoring convention and results.
+Use `--both` to run both models and `--final-test` for test results.
+Use `--data-dir` if the embeddings are stored elsewhere.
