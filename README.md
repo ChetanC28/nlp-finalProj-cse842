@@ -34,5 +34,5 @@ python -m src.subtask2
 python -m src.subtask2 --finetuned
 ```
 
-Use `--finetuned` to run on the fine-tuned vectors (run `python -m src.embed` first).
+Use `--finetuned` to run on the fine-tuned vectors (run `python -m src.embed` first as a baseline needs to be established).
 Run from the repo root.
