@@ -26,3 +26,13 @@ python -m src.subtask1 --finetuned
 
 Use `--both` to run both models and `--final-test` for test results.
 Use `--data-dir` if the embeddings are stored elsewhere.
+
+## Subtask 2
+
+```bash
+python -m src.subtask2
+python -m src.subtask2 --finetuned
+```
+
+Use `--finetuned` to run on the fine-tuned vectors (run `python -m src.embed` first).
+Run from the repo root.
