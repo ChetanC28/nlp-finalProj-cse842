@@ -17,6 +17,14 @@ Requires Python 3.11 (`brew install python@3.11` on macOS).
 source .venv/bin/activate   # run this in every new terminal
 ```
 
+## Embeddings and Fine-tuned Model
+
+Precomputed embeddings: https://drive.google.com/drive/folders/1Mg6vz8DsbIsoXwDlQ-i2v-Dx8KhNonk0?usp=drive_link
+
+Fine-tuned model: https://drive.google.com/drive/folders/1UzeLvdPxFRf77QzXoKfp3JWBx5jO1kXQ?usp=drive_link
+
+Place the embeddings in `cache/` and the fine-tuned model in `models/xl-lexeme-ft/`.
+
 ## Subtask 1
 
 ```bash
